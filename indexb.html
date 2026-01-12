@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rekap Absensi Bulanan - SMK-SMA Swasta Teladan</title>
+
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+
+<style>
+:root{
+--biru-muda:#e3f2fd;--biru-header:#0288d1;--orange-tema:#ff9800;
+--putih:#fff;--merah-late:#ff5252
+}
+body{font-family:'Inter','Segoe UI',sans-serif;background:#f8fafc;margin:10px;color:#1e293b}
+.container{max-width:1100px;margin:auto;background:#fff;padding:20px;border-radius:16px;
+box-shadow:0 10px 25px -5px rgba(0,0,0,.1);border-top:8px solid var(--orange-tema)}
+.main-header{text-align:center;margin-bottom:20px}
+.main-header h1{color:var(--biru-header);margin:0;font-size:22px;font-weight:800}
+.main-header h2{color:#64748b;margin:5px 0;font-size:14px}
+.date-range{font-size:12px;font-weight:700;color:#9a3412;background:#fff7ed;
+padding:6px 16px;border-radius:99px;display:inline-block;margin-top:8px}
+.filter-section{display:flex;gap:10px;justify-content:center;background:#f1f5f9;
+padding:12px;border-radius:12px;margin-bottom:20px;flex-wrap:wrap}
+table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;
+border:1px solid #e2e8f0;border-radius:8px}
+th{background:var(--biru-header);color:#fff;padding:8px;font-size:11px}
+td{border:1px solid #f1f5f9;padding:6px 4px;text-align:center;font-size:11px}
+.name-col{text-align:left;padding-left:10px;font-weight:600}
+.cell-late{background:#fef2f2!important;color:var(--merah-late)!important;font-weight:800}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="main-header">
+<h1 id="dispInstansi"></h1>
+<h2>Rekapitulasi Absensi Bulanan Pegawai</h2>
+<div id="rangeDisplay" class="date-range"></div>
+</div>
+
+<div class="filter-section">
+<select id="filterTahun" onchange="parseBulanan()"></select>
+<select id="filterBulan" onchange="parseBulanan()">
+<option value="0">Januari</option><option value="1">Februari</option>
+<option value="2">Maret</option><option value="3">April</option>
+<option value="4">Mei</option><option value="5">Juni</option>
+<option value="6">Juli</option><option value="7">Agustus</option>
+<option value="8">September</option><option value="9">Oktober</option>
+<option value="10">November</option><option value="11">Desember</option>
+</select>
+<input type="text" id="searchMainTable" placeholder="Cari nama..." oninput="parseBulanan()">
+</div>
+
+<table>
+<thead id="bulanHeader"></thead>
+<tbody id="recapBody"></tbody>
+</table>
+
+</div>
+
+<script>
+let rawDatabaseText = localStorage.getItem('rekap_raw_db') || "";
+let daftarPegawai = JSON.parse(localStorage.getItem('rekap_daftar_pegawai')) || [];
+let infoInstansi = JSON.parse(localStorage.getItem('rekap_info_instansi')) || {};
+
+function parseBulanan(){
+
+dispInstansi.innerText = infoInstansi.nama || "";
+const tahun = parseInt(filterTahun.value);
+const bulan = parseInt(filterBulan.value);
+const search = searchMainTable.value.toLowerCase();
+const days = new Date(tahun, bulan+1, 0).getDate();
+
+rangeDisplay.innerText = `PERIODE: ${bulan+1}/${tahun}`;
+
+let head = "<tr><th>No</th><th>Nama Pegawai</th>";
+for(let d=1;d<=days;d++){
+const day = new Date(tahun,bulan,d).getDay();
+const cls = (day===0||day===6) ? " style='background:#e2e8f0;color:#64748b'" : "";
+head+=`<th${cls}>${d}</th>`;
+}
+head+="<th>H</th><th>TK</th><th>T</th></tr>";
+bulanHeader.innerHTML=head;
+
+recapBody.innerHTML="";
+let no=1;
+
+daftarPegawai.forEach(p=>{
+if(search && !p.nama.toLowerCase().includes(search)) return;
+
+let H=0,TK=0,T=0;
+let row=`<tr><td>${no++}</td><td class="name-col">${p.nama}</td>`;
+
+for(let d=1;d<=days;d++){
+const dateObj=new Date(tahun,bulan,d);
+const day=dateObj.getDay();
+let cell="-",late=false;
+
+if(day!==0 && day!==6){ // ❌ Sabtu Minggu dilewati
+let masuk="",pulang="";
+const dateStr=`${tahun}-${String(bulan+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+
+rawDatabaseText.split("\n").forEach(l=>{
+const c=l.trim().split(/\s+/);
+if(c.length>=5 && c[0]==p.id && c[1]==dateStr){
+const jam=c[2].substring(0,5);
+if(parseInt(c[4])===0) masuk=jam;
+if(parseInt(c[4])===1) pulang=jam;
+}
+});
+
+if(masuk||pulang){
+H++;
+cell=`<div style="font-size:10px">${masuk||"--:--"}</div>
+<div style="font-size:10px;color:#94a3b8">${pulang||"--:--"}</div>`;
+if(masuk){
+const [h,m]=masuk.split(":").map(Number);
+if(h>7||(h===7&&m>35)){late=true;T++;}
+}
+}else TK++;
+}
+
+row+=`<td class="${late?'cell-late':''}">${cell}</td>`;
+}
+
+row+=`<td>${H}</td><td>${TK}</td><td>${T}</td></tr>`;
+recapBody.innerHTML+=row;
+});
+}
+
+window.onload=()=>{
+for(let i=2024;i<=2027;i++) filterTahun.innerHTML+=`<option>${i}</option>`;
+filterTahun.value=new Date().getFullYear();
+filterBulan.value=new Date().getMonth();
+parseBulanan();
+};
+</script>
+
+</body>
+</html>
